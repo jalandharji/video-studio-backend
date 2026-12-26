@@ -55,8 +55,8 @@ def load_font(size: int):
     return ImageFont.load_default()
 
 
-def create_scene_image(text: str, out_path: Path, theme: str = "light", scene_num: int = 1):
-    w, h = 1080, 1920
+def create_scene_image(text: str, out_path: Path, theme: str = "light"):
+    w, h = 720, 1280
     if theme == "dark":
         bg, fg, accent = (15, 23, 42), (255, 255, 255), (59, 130, 246)
     elif theme == "blue":
@@ -66,13 +66,11 @@ def create_scene_image(text: str, out_path: Path, theme: str = "light", scene_nu
 
     img = Image.new("RGB", (w, h), bg)
     draw = ImageDraw.Draw(img)
+    draw.rectangle([0, 0, w, 18], fill=accent)
 
-    # Top accent bar
-    draw.rectangle([0, 0, w, 24], fill=accent)
-
-    font = load_font(62)
+    font = load_font(44)
     wrapped = textwrap.wrap(text.strip(), width=24)
-    line_height = 88
+    line_height = 64
     total_h = len(wrapped) * line_height
     y = (h - total_h) // 2
 
@@ -136,7 +134,7 @@ async def render_video(req: RenderRequest):
             audio_path = job_dir / f"scene_{idx}.mp3"
             clip_path = job_dir / f"clip_{idx}.mp4"
 
-            create_scene_image(text, img_path, req.theme or "light", idx)
+            create_scene_image(text, img_path, req.theme or "light")
             await make_audio(
                 text, audio_path,
                 req.language or "Hindi",
@@ -147,15 +145,18 @@ async def render_video(req: RenderRequest):
 
             cmd = [
                 "ffmpeg", "-y",
-                "-loop", "1", "-i", str(img_path),
+                "-loop", "1", "-framerate", "10", "-i", str(img_path),
                 "-i", str(audio_path),
-                "-c:v", "libx264", "-tune", "stillimage",
-                "-c:a", "aac", "-b:a", "192k",
+                "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage",
+                "-threads", "1", "-crf", "28",
+                "-c:a", "aac", "-b:a", "96k",
                 "-pix_fmt", "yuv420p",
                 "-shortest", "-t", f"{dur:.2f}",
                 str(clip_path)
             ]
             subprocess.run(cmd, check=True, capture_output=True)
+            img_path.unlink(missing_ok=True)
+            audio_path.unlink(missing_ok=True)
             clip_paths.append(clip_path)
 
         if not clip_paths:
